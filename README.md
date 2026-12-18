@@ -19,4 +19,4 @@ The server expects a private ALPARTA catalog service and read-only PostgreSQL po
 
 ## License
 
-All rights reserved, see [LICENSE](LICENSE).
+Apache License 2.0 - see [LICENSE](LICENSE).
