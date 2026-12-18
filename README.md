@@ -1,6 +1,45 @@
+<p align="center"><img src="docs/assets/logo.png" width="96" alt="ALPARTA"></p>
+
 # alparta-api
 
-Paid REST API of [ALPARTA](https://alparta.ru) for auto-parts data: part search, cross references / OE numbers, brands, makes and models, VIN decoding. API keys, plans and metering, a self-service cabinet and card payments (YooKassa) are included.
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
+[![OpenAPI](https://img.shields.io/badge/OpenAPI-3.1-6ba539)](https://api.alparta.ru/openapi.json)
+[![MCP](https://img.shields.io/badge/MCP-server-19a7ff)](https://github.com/snickersoid/alparta-mcp)
+[![Node](https://img.shields.io/badge/node-%E2%89%A518-339933)](package.json)
+[![Free tier](https://img.shields.io/badge/free%20tier-50%20req%2Fday-brightgreen)](https://alparta.ru/api/)
+
+REST API of [ALPARTA](https://alparta.com) for auto-parts data: part search, OEM and aftermarket cross-references, brands, makes and models, VIN decoding. API keys, plans and metering, a self-service cabinet and payments are included. Source of all data: ALPARTA.
+
+![ALPARTA demo](docs/assets/demo.gif)
+
+## Quickstart (one minute)
+
+1. Get a free key (50 requests a day): https://alparta.ru/api/
+2. Call the API:
+
+```bash
+export API_KEY=ak_live_XXXX
+curl -H "Authorization: Bearer $API_KEY" "https://api.alparta.ru/v1/search?q=0986452044"
+curl -H "Authorization: Bearer $API_KEY" "https://api.alparta.ru/v1/parts/BOSCH/0986452044/crosses?kind=all&limit=10"
+```
+
+```python
+import httpx
+r = httpx.get("https://api.alparta.ru/v1/search", params={"q": "0986452044"},
+              headers={"Authorization": "Bearer ak_live_XXXX"})
+print(r.json()["data"]["results"][0])
+```
+
+Using an AI agent? Use the [ALPARTA MCP server](https://github.com/snickersoid/alparta-mcp) with the same key.
+Part-to-vehicle applicability is coming soon.
+
+## Links
+
+[alparta.com](https://alparta.com) | [API docs](https://api.alparta.ru/docs) | [OpenAPI](https://api.alparta.ru/openapi.json) | [MCP server](https://github.com/snickersoid/alparta-mcp) | [Examples](examples/)
+
+## Examples
+
+[Python notebook](examples/python-notebook/alparta_quickstart.ipynb), [Telegram parts bot](examples/telegram-parts-bot/), [WooCommerce analogs plugin](examples/woocommerce-analogs/).
 
 - Stack: Node.js (ES modules), Express 5, SQLite (better-sqlite3), PostgreSQL (read-only, `pg`), nodemailer, maxmind (GeoIP)
 - API reference: [CONTRACT.md](CONTRACT.md); plans and limits: [tariffs.yaml](tariffs.yaml)
