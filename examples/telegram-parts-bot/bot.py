@@ -11,7 +11,7 @@ import time
 import httpx
 
 TG = f"https://api.telegram.org/bot{os.environ['TELEGRAM_TOKEN']}"
-API = "https://api.alparta.ru/v1"
+API = "https://api.alparta.com/v1"
 HEADERS = {"Authorization": f"Bearer {os.environ['ALPARTA_API_KEY']}"}
 
 

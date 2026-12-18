@@ -1,7 +1,7 @@
 // smoke test: run against a running instance (needs ADMIN_TOKEN in the env file given by ALPARTA_API_ENV_FILE): node test/smoke.mjs [base]
 import fs from "node:fs";
 const E = Object.fromEntries(fs.readFileSync(process.env.ALPARTA_API_ENV_FILE || ".env","utf8").split("\n").filter(l=>l.includes("=")).map(l=>[l.split("=")[0],l.slice(l.indexOf("=")+1)]));
-const B = process.argv[2] || "https://api.alparta.ru"; let bad = 0;
+const B = process.argv[2] || "https://api.alparta.com"; let bad = 0;
 const ok = (n, c, x) => { console.log((c ? "OK   " : "FAIL ") + n + (x ? "  " + x : "")); if (!c) bad++; };
 const j = async (p, o = {}) => { const r = await fetch(B + p, o); return { s: r.status, h: r.headers, d: await r.json().catch(() => null) }; };
 const em = `smoke${Date.now()}@alparta-test.invalid`;

@@ -18,7 +18,7 @@ function alparta_fetch_crosses($brand, $number) {
     $cached = get_transient($key);
     if ($cached !== false) { return $cached; }
 
-    $url = 'https://api.alparta.ru/v1/parts/' . rawurlencode($brand) . '/' . rawurlencode($number) . '/crosses?kind=all&limit=12';
+    $url = 'https://api.alparta.com/v1/parts/' . rawurlencode($brand) . '/' . rawurlencode($number) . '/crosses?kind=all&limit=12';
     $res = wp_remote_get($url, array('timeout' => 10, 'headers' => array('Authorization' => 'Bearer ' . ALPARTA_API_KEY)));
     if (is_wp_error($res) || wp_remote_retrieve_response_code($res) !== 200) { return array(); }
     $body = json_decode(wp_remote_retrieve_body($res), true);

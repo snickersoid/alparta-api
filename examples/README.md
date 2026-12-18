@@ -1,6 +1,6 @@
 # Examples
 
-All examples use the public REST API (`https://api.alparta.ru/v1`). Get a free key at https://alparta.ru/api/ and export it:
+All examples use the public REST API (`https://api.alparta.com/v1`). Get a free key at https://app.alparta.com/cabinet and export it:
 
 ```
 export ALPARTA_API_KEY=ak_live_XXXX

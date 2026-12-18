@@ -17,7 +17,7 @@ const __dir = path.dirname(fileURLToPath(import.meta.url));
 const ENV = {};
 for (const f of [process.env.ALPARTA_API_ENV_FILE || '.env']) if (fs.existsSync(f)) for (const l of fs.readFileSync(f, 'utf8').split('\n')) { const i = l.indexOf('='); if (i > 0) ENV[l.slice(0, i).trim()] = l.slice(i + 1).trim().replace(/^(["'])(.*)\1$/, "$2"); }
 for (const k of Object.keys(ENV)) if (k.startsWith('YK_')) process.env[k] = ENV[k];
-const PORT = Number(ENV.PORT || 3443), BASE = ENV.PUBLIC_BASE || 'https://api.alparta.ru';
+const PORT = Number(ENV.PORT || 3443), BASE = ENV.PUBLIC_BASE || 'https://api.alparta.com';
 const CATALOG = ENV.CATALOG_URL || 'http://127.0.0.1:3190';
 
 // ---------- plans config ----------

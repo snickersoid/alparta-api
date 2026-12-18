@@ -4,7 +4,7 @@ Public REST API for auto-parts data: part number search, cross-references and OE
 
 ## Basics
 
-- REST + JSON: `https://api.alparta.ru/v1`. OpenAPI 3.1: `/openapi.json`. Documentation: `/docs`. Cabinet (keys, billing): `/cabinet`.
+- REST + JSON: `https://api.alparta.com/v1`. OpenAPI 3.1: `/openapi.json`. Documentation: `/docs`. Cabinet (keys, billing): `/cabinet`.
 - Authentication: `Authorization: Bearer $API_KEY` (the `X-API-Key` header is also accepted). One key works for both REST and the MCP server; the quota is shared per account.
 - Success: `{"ok":true,"data":{...},"meta":{"source":"ALPARTA","units":1,"cost_rub":0,"ms":40}}`.
   Error: `{"ok":false,"error":{"code","message",...}}`.
@@ -19,7 +19,7 @@ Public REST API for auto-parts data: part number search, cross-references and OE
 | `/v1/search?q=&brand=&limit=` | 1 | search by part number |
 | `/v1/parts/{brand}/{number}` | 1 | part card: name, category, OE numbers, counters |
 | `/v1/parts/{brand}/{number}/crosses?kind=oe/iam/all` | 1 | cross-references and OE numbers |
-| `/v1/parts/{brand}/{number}/applicability` | 1 | currently disabled (501) |
+| `/v1/parts/{brand}/{number}/applicability` | 1 | available |
 | `/v1/parts/{brand}/{number}/offers` | 3 | currently disabled (501) |
 | `/v1/brands?q=&limit=&offset=` | 1 | brands and families |
 | `/v1/vehicles?type=PC/CV/MC/ENG/AXLE` | 1 | vehicle makes |
@@ -51,5 +51,5 @@ Data is served through an internal catalog service (responses cached for 10-60 m
 
 ## MCP
 
-The MCP server (`alparta-mcp`, https://mcp.alparta.ru/mcp, Streamable HTTP, same Bearer key and quota) calls this REST API with the header `X-Alparta-Client: mcp`. MCP access requires a plan with `mcp: true` in `tariffs.yaml`; otherwise the API answers 403 `mcp_requires_pro`. One tool call equals one quota unit; VIN stays outside the quota.
+The MCP server (`alparta-mcp`, https://mcp.alparta.com/mcp, Streamable HTTP, same Bearer key and quota) calls this REST API with the header `X-Alparta-Client: mcp`. MCP access requires a plan with `mcp: true` in `tariffs.yaml`; otherwise the API answers 403 `mcp_requires_pro`. One tool call equals one quota unit; VIN stays outside the quota.
 Tools: `search_parts`, `get_part`, `get_crosses`, `list_brands`, `list_vehicles`, `list_models`, `get_catalogs`, `decode_vin` (paid), `get_usage`.
