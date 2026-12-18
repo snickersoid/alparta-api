@@ -1,0 +1,36 @@
+// smoke test: run against a running instance (needs ADMIN_TOKEN in the env file given by ALPARTA_API_ENV_FILE): node test/smoke.mjs [base]
+import fs from "node:fs";
+const E = Object.fromEntries(fs.readFileSync(process.env.ALPARTA_API_ENV_FILE || ".env","utf8").split("\n").filter(l=>l.includes("=")).map(l=>[l.split("=")[0],l.slice(l.indexOf("=")+1)]));
+const B = process.argv[2] || "https://api.alparta.ru"; let bad = 0;
+const ok = (n, c, x) => { console.log((c ? "OK   " : "FAIL ") + n + (x ? "  " + x : "")); if (!c) bad++; };
+const j = async (p, o = {}) => { const r = await fetch(B + p, o); return { s: r.status, h: r.headers, d: await r.json().catch(() => null) }; };
+const em = `smoke${Date.now()}@alparta-test.invalid`;
+let r = await j("/v1/account/auth/request", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: em }) });
+ok("registration code", r.d.ok && r.d.test_code);
+r = await j("/v1/account/auth/verify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: em, code: r.d.test_code, country: "RU", agree: true }) });
+const free = r.d.first_key; ok("free key issued", /^ak_live_/.test(free));
+const H = k => ({ headers: { authorization: "Bearer " + k } });
+r = await j("/v1/search?q=W71275", H(free)); ok("search", r.s === 200 && r.d.data.results.length > 0, "limit=" + r.h.get("x-ratelimit-limit") + " rem=" + r.h.get("x-ratelimit-remaining"));
+await new Promise(x => setTimeout(x, 1100)); r = await j("/v1/parts/MANN-FILTER/W71275", H(free)); ok("part", r.s === 200 && !/art_id|image|price/.test(JSON.stringify(r.d)), r.s);
+await new Promise(x => setTimeout(x, 1100)); r = await j("/v1/parts/MANN-FILTER/W71275/crosses?limit=5", H(free)); ok("crosses", r.s === 200 && r.d.data.crosses.length > 0 && !/price|part_id/.test(JSON.stringify(r.d)), r.s);
+await new Promise(x => setTimeout(x, 1100));
+r = await j("/v1/brands?q=mann", H(free)); ok("brands", r.s === 200 && r.d.data.total > 0);
+await new Promise(x => setTimeout(x, 1100));
+r = await j("/v1/vehicles?type=PC&q=vol", H(free)); ok("vehicles", r.s === 200 && r.d.data.makes.length > 0);
+await new Promise(x => setTimeout(x, 1100));
+r = await j("/v1/catalogs", H(free)); ok("catalogs without source names", r.s === 200 && !JSON.stringify(r.d).match(/catalog"/), "rows " + (r.d.data && r.d.data.total));
+await new Promise(x => setTimeout(x, 1100));
+r = await j("/v1/vin/WVWZZZ1KZ6W612345", H(free)); ok("VIN on free without balance -> 402", r.s === 402, r.d && r.d.error && r.d.error.code);
+await new Promise(x => setTimeout(x, 1100)); r = await j("/v1/parts/MANN-FILTER/W71275/offers", H(free)); ok("offers disabled -> 501", r.s === 501);
+r = await j("/v1/search?q=W71275", {}); ok("no key -> 401", r.s === 401);
+// service key with a manual balance (local)
+const a = await j("/admin/issue", { method: "POST", headers: { "content-type": "application/json", "x-admin-token": E.ADMIN_TOKEN }, body: JSON.stringify({ email: "service-test@alparta-test.invalid", plan: "start", balance_rub: 100, vin_credits: 0, service: false, note: "служебный тест VIN, без реальных платежей", name: "smoke-paid" }) });
+const BL = "http://127.0.0.1:3443";
+const a2 = await (await fetch(BL + "/admin/issue", { method: "POST", headers: { "content-type": "application/json", "x-admin-token": E.ADMIN_TOKEN }, body: JSON.stringify({ email: "service-test@alparta-test.invalid", plan: "start", balance_rub: 100, note: "служебный тест VIN, без реальных платежей", name: "smoke-paid" }) })).json();
+ok("service paid key", a2.ok && a2.key);
+const rr = await fetch(B + "/v1/vin/WVWZZZ1KZ6W612345", H(a2.key)); const vd = await rr.json();
+ok("paid VIN 200", rr.status === 200 && vd.data.resolved, "cost " + rr.headers.get("x-request-cost-rub") + " RUB, balance " + rr.headers.get("x-balance-rub"));
+ok("no internal IDs in VIN response", !/model_id|vehicle_id|art_id/.test(JSON.stringify(vd)));
+const us = await (await fetch(B + "/v1/usage", H(a2.key))).json(); ok("usage", us.ok && us.data.balance_rub > 0, "balance " + us.data.balance_rub);
+console.log(bad ? "FAILED: " + bad : "ALL TESTS PASSED");
+process.exit(bad ? 1 : 0);

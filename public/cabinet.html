@@ -1,0 +1,45 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Кабинет ALPARTA Data API</title>
+<style>
+body{font:15px/1.5 system-ui,Segoe UI,Arial;margin:0;background:#0f1419;color:#e6e9ee}main{max-width:960px;margin:0 auto;padding:24px 16px 80px}
+h1{font-size:24px}h2{margin:28px 0 8px;font-size:18px}a{color:#7cc4ff}input,select,button{font:inherit;padding:8px 11px;border-radius:7px;border:1px solid #33404f;background:#1a212b;color:#e6e9ee}
+button{cursor:pointer;background:#1c7c54;border-color:#1c7c54}button.g{background:#1a212b;border-color:#33404f}button.d{background:#8b2c2c;border-color:#8b2c2c}
+.card{background:#151b23;border:1px solid #26303b;border-radius:10px;padding:14px;margin:10px 0}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #26303b;padding:6px 8px;text-align:left}
+code{background:#1a212b;padding:1px 6px;border-radius:5px}.bar{height:8px;background:#26303b;border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:#1c7c54}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.muted{color:#8a95a3}.err{color:#ff8a80}.ok{color:#6fdc9c}
+</style><main>
+<h1>Кабинет ALPARTA Data API</h1><div class="muted"><a href="/docs">Документация</a></div>
+<div id="app"></div></main>
+<script>
+const $=s=>document.querySelector(s),app=$('#app');let ME=null,GEO=null;
+const api=async(p,o={})=>{const r=await fetch('/v1/account'+p,{credentials:'same-origin',headers:{'content-type':'application/json'},...o,body:o.body?JSON.stringify(o.body):undefined});return r.json()};
+const rub=x=>Number(x).toLocaleString('ru',{maximumFractionDigits:2})+' ₽';
+async function boot(){GEO=(await api('/geo'));const m=await api('/me');if(m.ok){ME=m;draw()}else login()}
+function login(msg){app.innerHTML=`<div class="card"><h2>Вход / регистрация</h2><p class="muted">Введите e-mail, мы отправим код. Новый аккаунт создаётся автоматически и получает тариф Free (50 запросов в сутки).</p>
+<div class="row"><input id=em type=email placeholder="you@company.com" style="min-width:260px"><select id=co title="Страна"><option value="">Страна: авто (${GEO&&GEO.country||'?'})</option><option value=RU>Россия</option><option value=BY>Беларусь</option><option value=KZ>Казахстан</option><option value=US>Other / Not Russia</option></select><button id=go>Получить код</button></div><label class=muted style="display:block;margin:10px 0"><input type=checkbox id=ag> Я принимаю <a href="https://alparta.ru/api/oferta/" target=_blank>Оферту</a> и <a href="https://alparta.ru/api/privacy/" target=_blank>Политику обработки ПД</a> / I accept the <a href="https://alparta.ru/api/terms/" target=_blank>Terms of Service</a></label><div id=m class=muted>${msg||''}</div></div>`;
+$('#go').onclick=async()=>{const e=$('#em').value;if(!$('#ag').checked)return $('#m').innerHTML='<span class=err>Отметьте согласие с Офертой и Политикой / Please accept the Terms</span>';const r=await api('/auth/request',{method:'POST',body:{email:e}});if(!r.ok)return $('#m').innerHTML='<span class=err>'+r.error.message+'</span>';
+ app.innerHTML=`<div class="card"><h2>Код из письма</h2><div class="row"><input id=cd maxlength=6 placeholder="000000"><button id=vf>Войти</button></div><div id=m class=muted>Код отправлен на ${e}</div></div>`;
+ $('#vf').onclick=async()=>{const v=await api('/auth/verify',{method:'POST',body:{email:e,code:$('#cd').value,country:$('#co')?.value||undefined,agree:true}});if(!v.ok)return $('#m').innerHTML='<span class=err>'+v.error.message+'</span>';
+  const m=await api('/me');ME=m;draw(v.first_key)}}}
+function draw(first){const a=ME.account,T=ME.tariffs,intl=a.country!=='RU';const q=a.quota,pct=Math.min(100,a.used/q*100);
+app.innerHTML=`<div class="card"><div class="row" style="justify-content:space-between"><div><b>${a.email}</b> <span class=muted>· страна ${a.country} · тариф <b>${a.plan}</b>${a.plan_until?' до '+new Date(a.plan_until).toLocaleDateString('ru'):''}</span></div><button class=g id=lo>Выйти</button></div>
+<p>Использовано ${a.used.toLocaleString('ru')} из ${q.toLocaleString('ru')} (${a.quota_period==='day'?'сутки':'период'}), ${a.rps} запр./сек</p><div class=bar><i style="width:${pct}%"></i></div>
+<p>Баланс: <b>${rub(a.balance_rub)}</b> · VIN-кредитов: <b>${a.vin_credits}</b> · цена VIN: ${rub(a.vin_price_rub)}</p></div>
+${first?`<div class="card"><b>Ваш ключ (показывается один раз):</b><br><code id=fk>${first}</code><p class=muted>Пример: <code>curl -H "Authorization: Bearer ${first}" "${location.origin}/v1/search?q=W71275"</code></p></div>`:''}
+<h2>Ключи</h2><div class="card"><table>${ME.keys.map(k=>`<tr><td><code>${k.key_masked}</code></td><td>${k.name||''}</td><td>${k.status}</td><td>${k.last_used?new Date(k.last_used).toLocaleString('ru'):'не использовался'}</td><td>${k.status==='active'?`<button class=d data-r=${k.id}>Отозвать</button>`:''}</td></tr>`).join('')}</table>
+<div class="row" style="margin-top:10px"><input id=kn placeholder="Название ключа"><button id=nk>Выпустить ключ</button></div><div id=nkr></div></div>
+<h2>Тарифы и оплата</h2><div class="card">${intl?`<p class=muted>Для вашего региона платные тарифы пока недоступны. Работает тариф Free.</p>`:''}
+<table><tr><th>Тариф<th>Цена<th>Квота<th>rps<th>VIN<th></tr>${T.plans.filter(p=>p.id!=='free').map(p=>p.contact?`<tr><td>${p.title}</td><td>от ${rub(p.from_rub)}</td><td colspan=3>по запросу</td><td><a href="mailto:info@alparta.ru?subject=ALPARTA API Enterprise">Связаться</a></td></tr>`:`<tr><td>${p.title}</td><td>${rub(p.price_rub)}/мес</td><td>${p.quota.toLocaleString('ru')}/мес</td><td>${p.rps}</td><td>${p.vin_price_rub} ₽</td><td>${intl?'':`<button data-p=${p.id} data-pe=month>Месяц</button> <button class=g data-p=${p.id} data-pe=year>Год −${T.annual_discount*100}%</button>`}</td></tr>`).join('')}</table>
+${intl?'':`<h3>VIN-пакеты и баланс</h3><div class=row>${T.vin.packs.map(p=>`<button class=g data-pack=${p.n}>${p.n} VIN — ${rub(p.rub)}</button>`).join('')}<input id=ta type=number placeholder="Сумма, ₽" style="width:120px" min=${T.topup.min_rub}><button class=g id=tp>Пополнить баланс</button></div>`}<div id=pm class=muted></div></div>
+<h2>Запросы за 30 дней</h2><div class="card"><table><tr><th>День<th>Запросов<th>Единиц</tr>${ME.usage_days.map(d=>`<tr><td>${d.d}</td><td>${d.n}</td><td>${d.units||0}</td></tr>`).join('')||'<tr><td class=muted>пока нет</td></tr>'}</table></div>
+<h2>Последние запросы</h2><div class="card"><table><tr><th>Время<th>Эндпоинт<th>Код<th>Ед.<th>Стоимость</tr>${ME.recent_requests.map(r=>`<tr><td>${new Date(r.ts).toLocaleString('ru')}</td><td>${r.endpoint}</td><td>${r.status}</td><td>${r.units}</td><td>${r.cost_kop?rub(r.cost_kop/100):''}</td></tr>`).join('')}</table></div>
+<h2>Платежи и операции</h2><div class="card"><table>${ME.payments.map(p=>`<tr><td>#${p.id}</td><td>${p.kind} ${p.plan||''}</td><td>${rub(p.amount_kop/100)}</td><td>${p.status}</td></tr>`).join('')||'<tr><td class=muted>нет</td></tr>'}</table></div>`;
+$('#lo').onclick=async()=>{await api('/auth/logout',{method:'POST',body:{}});ME=null;login()};
+document.querySelectorAll('[data-r]').forEach(b=>b.onclick=async()=>{if(confirm('Отозвать ключ?')){await api('/keys/'+b.dataset.r,{method:'DELETE'});reload()}});
+$('#nk').onclick=async()=>{const r=await api('/keys',{method:'POST',body:{name:$('#kn').value}});if(r.ok){await reload(r.key)}else $('#nkr').innerHTML='<span class=err>'+r.error.message+'</span>'};
+const pay=async b=>{const r=await api('/pay',{method:'POST',body:b});if(r.ok&&r.confirmation_url)location=r.confirmation_url;else $('#pm').innerHTML='<span class=err>'+(r.error?.message||'Ошибка')+'</span>'};
+document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>pay({kind:'plan',plan:b.dataset.p,period:b.dataset.pe}));
+document.querySelectorAll('[data-pack]').forEach(b=>b.onclick=()=>pay({kind:'vin_pack',pack:b.dataset.pack}));
+const tp=$('#tp');if(tp)tp.onclick=()=>pay({kind:'topup',amount_rub:$('#ta').value});}
+async function reload(first){ME=await api('/me');draw(first)}
+const pid=new URLSearchParams(location.search).get('paid');
+boot().then(async()=>{if(pid&&ME){const r=await api('/pay/'+pid);if(r.ok){const el=document.createElement('div');el.className='card';el.innerHTML='Платёж #'+pid+': <b class=ok>'+r.payment.status+'</b>'+(r.payment.status==='pending'?' (обновите страницу через минуту)':'');app.prepend(el);reload()}}});
+</script></html>

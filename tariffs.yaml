@@ -1,0 +1,93 @@
+# ALPARTA Data API plans. The ONLY place where prices and limits live.
+# Edit prices here and restart the service (or POST /admin/reload).
+# No third-party or partner data is exposed through the API; there are no endpoints or flags for it.
+version: 2
+units:
+  default: 1               # search, crosses, part card, brands, vehicles
+  offers: 3                # live prices/availability (disabled at launch, see features)
+annual_discount: 0.20      # annual payment -20%
+period_days: 30
+plans:
+  free:
+    title: Free
+    price_rub: 0
+    price_usd: 0
+    quota: 50
+    quota_period: day      # per UTC day
+    rps: 1
+    overage_rub: null      # over quota - 429
+    vin_price_rub: 15
+    mcp: false
+    live_prices: false
+  start:
+    title: Start
+    price_rub: 1990
+    price_usd: 25
+    quota: 10000
+    quota_period: month
+    rps: 5
+    overage_rub: 0.25
+    overage_usd: 0.003
+    vin_price_rub: 15
+    mcp: false
+    live_prices: true
+  pro:
+    title: Pro
+    price_rub: 7990
+    price_usd: 99
+    quota: 100000
+    quota_period: month
+    rps: 20
+    overage_rub: 0.10
+    overage_usd: 0.0012
+    vin_price_rub: 12
+    mcp: true
+    live_prices: true
+  business:
+    title: Business
+    price_rub: 24990
+    price_usd: 299
+    quota: 500000
+    quota_period: month
+    rps: 50
+    overage_rub: 0.06
+    overage_usd: 0.0008
+    vin_price_rub: 8
+    mcp: true
+    live_prices: true
+    sla: "99.5%"
+  enterprise:
+    title: Enterprise
+    contact: true          # on request: from RUB 100,000 / $1,200, contract, IP allowlist, from 2M requests
+    from_rub: 100000
+    from_usd: 1200
+vin:                       # VIN is always paid, outside the quota
+  price_rub: 15
+  price_usd: 0.20
+  packs:                   # credited as VIN credits, non-refundable
+    - { n: 100,   rub: 1200,  usd: 15 }
+    - { n: 1000,  rub: 9000,  usd: 110 }
+    - { n: 10000, rub: 60000, usd: 720 }
+topup:
+  min_rub: 300
+  max_rub: 100000
+  min_usd: 5
+payments:
+  ru_yookassa: true        # RUB, RU: YooKassa (fiscal receipt)
+  intl_crypto: false       # OFF until a foreign legal entity is set up
+  intl_usd_plans: false    # paid USD plans off; foreign users get Free after registration
+intl:
+  domain: null             # separate domain for an international cabinet/payments (not set)
+  crypto_address: null     # crypto receiving address of the international entity (when available)
+features:                  # public classes enabled, restricted ones disabled
+  search: true
+  parts: true              # part card: no internal IDs, photos/PDF or price lists
+  crosses: true            # crosses and OE numbers as facts
+  applicability: false     # applicability - not enabled
+  offers: false            # live prices/availability - not enabled (contract only)
+  brands: true
+  vehicles: true           # makes/models (names only, no IDs)
+  vin: true
+  vin_vehicles: false      # trim list in the VIN response - off at launch
+  catalogs: true           # coverage by brand/market only, no source names
+signup_open: true
