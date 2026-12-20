@@ -42,12 +42,34 @@ export function parseNotification(body) {
   return { event, id };
 }
 
+// Compare the remote payment with our own record; any mismatch means the notification is not ours.
+export function matchesRecord(row, remote) {
+  if (!row || !remote) return false;
+  const meta = remote.metadata || {};
+  if (String(meta.api_payment || '') !== String(row.id)) return false;
+  const kop = Math.round(Number(remote.amount && remote.amount.value) * 100);
+  return kop === row.amount_kop;
+}
+
 export function createWebhook(deps) {
   const ipCheck = deps.ipCheck !== false;
   return async function webhook(req, res) {
     if (ipCheck && !isInternal(req) && !ipAllowed(sourceIp(req))) return res.status(403).json({ ok: false, error: 'forbidden_source' });
     const n = parseNotification(req.body);
     if (!n) return res.status(400).json({ ok: false, error: 'bad_notification' });
-    res.json({ ok: true });
+    try {
+      if (n.event.startsWith('payment.')) {
+        const row = deps.findPayment(n.id);
+        if (!row) return res.json({ ok: true, ignored: 'unknown_payment' });
+        // Never credit from the notification body: ask YooKassa for the real status.
+        const remote = await deps.getPayment(n.id);
+        if (!matchesRecord(row, remote)) return res.status(409).json({ ok: false, error: 'record_mismatch' });
+        return res.json({ ok: true, status: remote.status });
+      }
+      res.json({ ok: true });
+    } catch (e) {
+      deps.log && deps.log('webhook', n.event, n.id, e.message);
+      res.status(500).json({ ok: false });
+    }
   };
 }
