@@ -63,6 +63,16 @@ export function markProcessed(db, n, status, ts) {
   db.prepare('insert or ignore into processed_events(key,event,object_id,status,ts) values(?,?,?,?,?)').run(eventKey(n), n.event, n.id, status || null, ts);
 }
 
+// Move a pending payment to its final state and grant what was bought (once).
+export function settlePayment(db, row, remote, applyPayment, ts) {
+  if (remote.status === 'succeeded' && row.status === 'pending') {
+    const r = db.prepare("update payments set status='paid',paid_at=? where id=? and status='pending'").run(ts, row.id);
+    if (r.changes) applyPayment(row);
+    return 'paid';
+  }
+  return row.status;
+}
+
 export function createWebhook(deps) {
   const ipCheck = deps.ipCheck !== false;
   if (deps.db) ensureSchema(deps.db);
@@ -79,8 +89,9 @@ export function createWebhook(deps) {
         // Never credit from the notification body: ask YooKassa for the real status.
         const remote = await deps.getPayment(n.id);
         if (!matchesRecord(row, remote)) return res.status(409).json({ ok: false, error: 'record_mismatch' });
+        const state = deps.db && deps.applyPayment ? settlePayment(deps.db, row, remote, deps.applyPayment, now()) : row.status;
         if (deps.db) markProcessed(deps.db, n, remote.status, now());
-        return res.json({ ok: true, status: remote.status });
+        return res.json({ ok: true, status: remote.status, state });
       }
       res.json({ ok: true });
     } catch (e) {
