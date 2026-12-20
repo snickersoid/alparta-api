@@ -4,6 +4,36 @@
 const EVENT_RE = /^(payment|refund)\.[a-z_.]+$/;
 const ID_RE = /^[\w-]{8,64}$/;
 
+// Source networks documented by YooKassa for incoming notifications.
+const NETS = ['185.71.76.0/27', '185.71.77.0/27', '77.75.153.0/25', '77.75.156.11/32', '77.75.156.35/32', '77.75.154.128/25'];
+const V6_PREFIX = /^2a02:5180:/i;
+
+const v4 = ip => {
+  const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(ip);
+  return m ? (((+m[1] << 24) >>> 0) + (+m[2] << 16) + (+m[3] << 8) + +m[4]) >>> 0 : null;
+};
+
+export function ipAllowed(ip) {
+  ip = String(ip || '').trim().replace(/^::ffff:/, '');
+  if (V6_PREFIX.test(ip)) return true;
+  const n = v4(ip);
+  if (n == null) return false;
+  return NETS.some(cidr => {
+    const [base, bits] = cidr.split('/');
+    const mask = Number(bits) === 0 ? 0 : (0xffffffff << (32 - Number(bits))) >>> 0;
+    return ((n & mask) >>> 0) === ((v4(base) & mask) >>> 0);
+  });
+}
+
+// Requests coming through the reverse proxy always carry X-Real-IP. A direct loopback
+// connection without that header is an internal forwarder and is trusted.
+export function sourceIp(req) {
+  return String(req.headers['x-real-ip'] || req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+}
+export function isInternal(req) {
+  return /^(127\.0\.0\.1|::1)$/.test(String(req.socket.remoteAddress || '').replace(/^::ffff:/, '')) && !req.headers['x-real-ip'];
+}
+
 // Extract and validate the two fields we care about; returns null for malformed bodies.
 export function parseNotification(body) {
   const event = String((body && body.event) || '').slice(0, 40);
@@ -13,7 +43,9 @@ export function parseNotification(body) {
 }
 
 export function createWebhook(deps) {
+  const ipCheck = deps.ipCheck !== false;
   return async function webhook(req, res) {
+    if (ipCheck && !isInternal(req) && !ipAllowed(sourceIp(req))) return res.status(403).json({ ok: false, error: 'forbidden_source' });
     const n = parseNotification(req.body);
     if (!n) return res.status(400).json({ ok: false, error: 'bad_notification' });
     res.json({ ok: true });

@@ -355,7 +355,7 @@ async function pollPayments() {
 setInterval(() => pollPayments().catch(() => {}), 20000);
 A.get('/pay/:id', guard(async (req, res) => { const u = authSession(req); const p = db.prepare('select id,kind,plan,status,amount_kop from payments where id=? and user_id=?').get(Number(req.params.id), u.id); if (!p) fail(404, 'not_found', 'Платёж не найден'); if (p.status === 'pending') await pollPayments(); res.json({ ok: true, payment: db.prepare('select id,kind,plan,status,amount_kop from payments where id=?').get(p.id) }); }));
 // YooKassa notifications (the shop-level webhook URL points here, or a forwarder posts here)
-app.post('/v1/webhooks/yookassa', createWebhook({}));
+app.post('/v1/webhooks/yookassa', createWebhook({ ipCheck: ENV.YK_IP_CHECK !== '0' }));
 app.use('/v1/account', A);
 
 // ---------- admin (localhost only; the reverse proxy does not publish these paths) ----------
