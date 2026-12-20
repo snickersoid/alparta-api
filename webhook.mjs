@@ -51,19 +51,35 @@ export function matchesRecord(row, remote) {
   return kop === row.amount_kop;
 }
 
+// Processed notifications are remembered so that provider retries are harmless.
+export function ensureSchema(db) {
+  db.exec('create table if not exists processed_events(key text primary key, event text, object_id text, status text, ts integer)');
+}
+export const eventKey = n => n.event + ':' + n.id;
+export function wasProcessed(db, n) {
+  return !!db.prepare('select 1 from processed_events where key=?').get(eventKey(n));
+}
+export function markProcessed(db, n, status, ts) {
+  db.prepare('insert or ignore into processed_events(key,event,object_id,status,ts) values(?,?,?,?,?)').run(eventKey(n), n.event, n.id, status || null, ts);
+}
+
 export function createWebhook(deps) {
   const ipCheck = deps.ipCheck !== false;
+  if (deps.db) ensureSchema(deps.db);
+  const now = deps.now || Date.now;
   return async function webhook(req, res) {
     if (ipCheck && !isInternal(req) && !ipAllowed(sourceIp(req))) return res.status(403).json({ ok: false, error: 'forbidden_source' });
     const n = parseNotification(req.body);
     if (!n) return res.status(400).json({ ok: false, error: 'bad_notification' });
     try {
+      if (deps.db && wasProcessed(deps.db, n)) return res.json({ ok: true, duplicate: true });
       if (n.event.startsWith('payment.')) {
         const row = deps.findPayment(n.id);
         if (!row) return res.json({ ok: true, ignored: 'unknown_payment' });
         // Never credit from the notification body: ask YooKassa for the real status.
         const remote = await deps.getPayment(n.id);
         if (!matchesRecord(row, remote)) return res.status(409).json({ ok: false, error: 'record_mismatch' });
+        if (deps.db) markProcessed(deps.db, n, remote.status, now());
         return res.json({ ok: true, status: remote.status });
       }
       res.json({ ok: true });
