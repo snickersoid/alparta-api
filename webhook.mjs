@@ -70,7 +70,18 @@ export function settlePayment(db, row, remote, applyPayment, ts) {
     if (r.changes) applyPayment(row);
     return 'paid';
   }
+  if (remote.status === 'canceled' && row.status === 'pending') {
+    db.prepare("update payments set status='canceled' where id=? and status='pending'").run(row.id);
+    return 'canceled';
+  }
   return row.status;
+}
+
+// A refund is recorded for the operator; credited balance is not reversed automatically.
+export function recordRefund(db, row, refund, ts) {
+  db.prepare("update payments set status='refunded' where id=? and status='paid'").run(row.id);
+  db.prepare('insert or ignore into ledger(ts,user_id,kind,amount_kop,vin_credits,ref,note) values(?,?,?,?,?,?,?)')
+    .run(ts, row.user_id, 'refund_note', 0, 0, 'refund:' + refund.id, 'Refund recorded for payment ' + row.id + ', manual review required');
 }
 
 export function createWebhook(deps) {
@@ -93,7 +104,14 @@ export function createWebhook(deps) {
         if (deps.db) markProcessed(deps.db, n, remote.status, now());
         return res.json({ ok: true, status: remote.status, state });
       }
-      res.json({ ok: true });
+      if (n.event === 'refund.succeeded') {
+        const refund = await deps.getRefund(n.id);
+        const row = refund && deps.findPayment(refund.payment_id);
+        if (!row) return res.json({ ok: true, ignored: 'unknown_payment' });
+        if (deps.db) { recordRefund(deps.db, row, refund, now()); markProcessed(deps.db, n, 'succeeded', now()); }
+        return res.json({ ok: true, status: 'refunded' });
+      }
+      res.json({ ok: true, ignored: 'unhandled_event' });
     } catch (e) {
       deps.log && deps.log('webhook', n.event, n.id, e.message);
       res.status(500).json({ ok: false });
