@@ -11,7 +11,7 @@ import { createRequire } from 'node:module';
 import pg from 'pg';
 import nodemailer from 'nodemailer';
 import maxmind from 'maxmind';
-import { createWebhook } from './webhook.mjs';
+import { createWebhook, settlePayment } from './webhook.mjs';
 
 const require = createRequire(import.meta.url);
 const __dir = path.dirname(fileURLToPath(import.meta.url));
@@ -348,11 +348,11 @@ function applyPayment(pay) {
 async function pollPayments() {
   if (!YK) return; const rows = db.prepare("select * from payments where status='pending' and yk_id is not null and created>?").all(now() - 3 * 86400e3);
   for (const p of rows) { try { const y = await YK.getPayment(p.yk_id);
-    if (y.status === 'succeeded') { db.prepare("update payments set status='paid',paid_at=? where id=? and status='pending'").run(now(), p.id); applyPayment(p); }
-    else if (y.status === 'canceled') db.prepare("update payments set status='canceled' where id=?").run(p.id);
+    settlePayment(db, p, y, applyPayment, now());
   } catch (e) { if (e.status !== 404) console.error('poll', p.id, e.message); } }
 }
-setInterval(() => pollPayments().catch(() => {}), 20000);
+// Fallback: the webhook is the primary path, polling only catches lost notifications.
+setInterval(() => pollPayments().catch(() => {}), Number(ENV.YK_POLL_MS || 20000));
 A.get('/pay/:id', guard(async (req, res) => { const u = authSession(req); const p = db.prepare('select id,kind,plan,status,amount_kop from payments where id=? and user_id=?').get(Number(req.params.id), u.id); if (!p) fail(404, 'not_found', 'Платёж не найден'); if (p.status === 'pending') await pollPayments(); res.json({ ok: true, payment: db.prepare('select id,kind,plan,status,amount_kop from payments where id=?').get(p.id) }); }));
 // YooKassa notifications (the shop-level webhook URL points here, or a forwarder posts here)
 app.post('/v1/webhooks/yookassa', createWebhook({ db, now, applyPayment, getRefund: id => YK.getRefund(id), ipCheck: ENV.YK_IP_CHECK !== '0', findPayment: id => db.prepare('select * from payments where yk_id=?').get(id), getPayment: id => YK.getPayment(id), log: console.error }));
