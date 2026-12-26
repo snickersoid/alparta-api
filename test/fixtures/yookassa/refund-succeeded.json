@@ -1,0 +1,13 @@
+{
+  "type": "notification",
+  "event": "refund.succeeded",
+  "object": {
+    "id": "2f1a9c3e-000f-5000-8000-1b2c3d4e5f62",
+    "payment_id": "2f1a9c3e-000f-5000-8000-1b2c3d4e5f60",
+    "status": "succeeded",
+    "amount": {
+      "value": "1990.00",
+      "currency": "RUB"
+    }
+  }
+}
