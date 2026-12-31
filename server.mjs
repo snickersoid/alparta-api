@@ -12,6 +12,7 @@ import pg from 'pg';
 import nodemailer from 'nodemailer';
 import maxmind from 'maxmind';
 import { createWebhook, settlePayment } from './webhook.mjs';
+import { createApplicability } from './applicability.mjs';
 
 const require = createRequire(import.meta.url);
 const __dir = path.dirname(fileURLToPath(import.meta.url));
@@ -154,6 +155,8 @@ H.crosses = async (req) => {
   return { brand, number, total: d.total, crosses: (d.crosses || []).map(c => ({ kind: c.kind, brand: c.brand, number: c.number, name: c.name || null })) };
 };
 H.disabled = f => async () => { feat(f); };
+const appl = createApplicability({});
+H.applicability = async req => { feat('applicability'); return appl.handle(req.params, req.query); };
 H.brands = async (req) => {
   feat('brands'); const q = String(req.query.q || '').trim(); const lim = Math.min(Number(req.query.limit) || 100, 500), off = Number(req.query.offset) || 0;
   const k = `brands:${q}:${lim}:${off}`; let d = cget(k);
@@ -239,7 +242,7 @@ const V = express.Router();
 V.get('/search', wrap('search', H.search));
 V.get('/parts/:brand/:number', wrap('part', H.part));
 V.get('/parts/:brand/:number/crosses', wrap('crosses', H.crosses));
-V.get('/parts/:brand/:number/applicability', wrap('applicability', H.disabled('applicability')));
+V.get('/parts/:brand/:number/applicability', wrap('applicability', H.applicability));
 V.get('/parts/:brand/:number/offers', wrap('offers', H.disabled('offers'), { unit: 'offers' }));
 V.get('/brands', wrap('brands', H.brands));
 V.get('/vehicles', wrap('vehicles', H.makes));
