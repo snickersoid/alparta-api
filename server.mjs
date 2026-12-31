@@ -155,8 +155,12 @@ H.crosses = async (req) => {
   return { brand, number, total: d.total, crosses: (d.crosses || []).map(c => ({ kind: c.kind, brand: c.brand, number: c.number, name: c.name || null })) };
 };
 H.disabled = f => async () => { feat(f); };
-const appl = createApplicability({});
-H.applicability = async req => { feat('applicability'); return appl.handle(req.params, req.query); };
+const appl = createApplicability({ query: (t, v) => PC.query(t, v), table: ENV.FITMENT_TABLE || 'cat.fitment_public' });
+H.applicability = async req => {
+  feat('applicability');
+  try { return await appl.handle(req.params, req.query); }
+  catch (e) { if (e.code === '42P01') fail(501, 'feature_disabled', 'Fitment data is not provisioned'); throw e; }  // fitment view missing
+};
 H.brands = async (req) => {
   feat('brands'); const q = String(req.query.q || '').trim(); const lim = Math.min(Number(req.query.limit) || 100, 500), off = Number(req.query.offset) || 0;
   const k = `brands:${q}:${lim}:${off}`; let d = cget(k);
