@@ -155,7 +155,8 @@ H.crosses = async (req) => {
   return { brand, number, total: d.total, crosses: (d.crosses || []).map(c => ({ kind: c.kind, brand: c.brand, number: c.number, name: c.name || null })) };
 };
 H.disabled = f => async () => { feat(f); };
-const appl = createApplicability({ query: (t, v) => PC.query(t, v), table: ENV.FITMENT_TABLE || 'cat.fitment_public' });
+const appl = createApplicability({ query: (t, v) => PC.query(t, v), table: ENV.FITMENT_TABLE || 'cat.fitment_public',
+  resolveVin: async vin => { if (!/^[A-HJ-NPR-Z0-9]{11,17}$/.test(vin)) fail(400, 'bad_vin', 'Invalid VIN'); const d = await cat('/vin/' + vin, { ttl: 3600 }); return d.resolved ? { make: d.resolved.make, model: d.resolved.model, year: d.resolved.year } : null; } });
 H.applicability = async req => {
   feat('applicability');
   try { return await appl.handle(req.params, req.query); }

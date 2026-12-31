@@ -32,11 +32,20 @@ export async function readFitment(query, table, brand, number) {
   return (await query(q.text, q.values)).rows;
 }
 
+// Keep only entries that fit the vehicle resolved from a VIN (make required, model and year when known).
+export function filterByVehicle(rows, v) {
+  if (!v) return rows;
+  const same = (a, b) => !a || !b || norm(a) === norm(b);
+  return rows.filter(r => same(r.make, v.make) && (!v.model || !r.model || norm(r.model).includes(norm(v.model)) || norm(v.model).includes(norm(r.model)))
+    && (!v.year || ((r.year_from == null || r.year_from <= v.year) && (r.year_to == null || r.year_to >= v.year))));
+}
+
 export function createApplicability(deps) {
   const table = deps.table || 'cat.fitment_public';
   return {
-    async handle(params) {
-      const rows = await readFitment(deps.query, table, params.brand, params.number);
+    async handle(params, query = {}) {
+      let rows = await readFitment(deps.query, table, params.brand, params.number);
+      if (query.vin && deps.resolveVin) rows = filterByVehicle(rows, await deps.resolveVin(String(query.vin).toUpperCase()));
       return buildResponse({ brand: params.brand, number: params.number, items: rows.map(toFitment), total: rows.length });
     },
   };
