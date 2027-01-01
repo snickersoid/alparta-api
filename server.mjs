@@ -155,7 +155,7 @@ H.crosses = async (req) => {
   return { brand, number, total: d.total, crosses: (d.crosses || []).map(c => ({ kind: c.kind, brand: c.brand, number: c.number, name: c.name || null })) };
 };
 H.disabled = f => async () => { feat(f); };
-const appl = createApplicability({ query: (t, v) => PC.query(t, v), table: ENV.FITMENT_TABLE || 'cat.fitment_public',
+const appl = createApplicability({ slowMs: Number(ENV.APPLICABILITY_SLOW_MS || 500), query: (t, v) => PC.query(t, v), table: ENV.FITMENT_TABLE || 'cat.fitment_public',
   resolveVin: async vin => { if (!/^[A-HJ-NPR-Z0-9]{11,17}$/.test(vin)) fail(400, 'bad_vin', 'Invalid VIN'); const d = await cat('/vin/' + vin, { ttl: 3600 }); return d.resolved ? { make: d.resolved.make, model: d.resolved.model, year: d.resolved.year } : null; } });
 H.applicability = async req => {
   feat('applicability');
@@ -377,6 +377,10 @@ app.post('/admin/issue', (req, res) => {
   res.json({ ok: true, user_id: u.id, key: k && k.key });
 });
 app.post('/admin/reload', (req, res) => { if (req.headers['x-admin-token'] !== ENV.ADMIN_TOKEN || req.headers['x-forwarded-for']) return res.status(404).end(); T = YAML.parse(fs.readFileSync(path.join(__dir, 'tariffs.yaml'), 'utf8')); res.json({ ok: true }); });
+app.get('/admin/applicability-stats', (req, res) => {
+  if (req.headers['x-admin-token'] !== ENV.ADMIN_TOKEN || req.headers['x-forwarded-for']) return res.status(404).end();
+  res.json({ ok: true, stats: appl.stats() });
+});
 app.get('/admin/stats', (req, res) => {
   if (req.headers['x-admin-token'] !== ENV.ADMIN_TOKEN || req.headers['x-forwarded-for']) return res.status(404).end();
   res.json({ users: db.prepare('select count(*) n, sum(service) service from users').get(), by_plan: db.prepare('select plan, count(*) n from users group by plan').all(), usage_24h: db.prepare('select endpoint, count(*) n from usage where ts>? group by endpoint').all(now() - 86400e3), paid_rub: db.prepare("select sum(amount_kop)/100 s from payments where status='paid'").get() });

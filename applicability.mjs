@@ -74,13 +74,24 @@ export function applyFilters(items, q = {}) {
 }
 
 export function createApplicability(deps) {
+  const stats = { requests: 0, cache_hits: 0, slow: 0, errors: 0 };
+  const slowMs = deps.slowMs ?? 500;
   const cache = deps.cache || createCache(deps.cacheTtlMs ?? 600000);
   const table = deps.table || 'cat.fitment_public';
   return {
+    stats: () => ({ ...stats, cache_size: cache.size() }),
     async handle(params, query = {}) {
       const ck = normBrand(params.brand) + '|' + norm(params.number);
+      stats.requests++;
       let rows = cache.get(ck);
-      if (!rows) { rows = await readFitment(deps.query, table, params.brand, params.number); cache.set(ck, rows); }
+      if (rows) stats.cache_hits++;
+      else {
+        const t0 = Date.now();
+        try { rows = await readFitment(deps.query, table, params.brand, params.number); } catch (e) { stats.errors++; throw e; }
+        const ms = Date.now() - t0;
+        if (ms >= slowMs) { stats.slow++; (deps.log || console.warn)(`applicability slow query: ${ms} ms for ${ck}`); }
+        cache.set(ck, rows);
+      }
       let checked = false;
       if (query.vin && deps.resolveVin) { rows = filterByVehicle(rows, await deps.resolveVin(String(query.vin).toUpperCase())); checked = true; }
       rows = rows.map(r => ({ ...r, confidence: confidence(r, checked) })).sort((a, b) => b.confidence - a.confidence);
