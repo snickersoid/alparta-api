@@ -59,6 +59,16 @@ export function createCache(ttlMs, max = 2000, now = Date.now) {
   };
 }
 
+// Filters (make, model, year) and pagination applied after scoring.
+export function applyFilters(items, q = {}) {
+  let r = items;
+  if (q.make) r = r.filter(x => norm(x.make) === norm(q.make));
+  if (q.model) r = r.filter(x => norm(x.model).includes(norm(q.model)));
+  if (q.year) { const y = Number(q.year); r = r.filter(x => (x.year_from == null || x.year_from <= y) && (x.year_to == null || x.year_to >= y)); }
+  const limit = Math.min(Math.max(Number(q.limit) || 100, 1), 500), offset = Math.max(Number(q.offset) || 0, 0);
+  return { items: r.slice(offset, offset + limit), total: r.length };
+}
+
 export function createApplicability(deps) {
   const cache = deps.cache || createCache(deps.cacheTtlMs ?? 600000);
   const table = deps.table || 'cat.fitment_public';
@@ -70,7 +80,8 @@ export function createApplicability(deps) {
       let checked = false;
       if (query.vin && deps.resolveVin) { rows = filterByVehicle(rows, await deps.resolveVin(String(query.vin).toUpperCase())); checked = true; }
       rows = rows.map(r => ({ ...r, confidence: confidence(r, checked) })).sort((a, b) => b.confidence - a.confidence);
-      return buildResponse({ brand: params.brand, number: params.number, items: rows.map(toFitment), total: rows.length });
+      const page = applyFilters(rows.map(toFitment), query);
+      return buildResponse({ brand: params.brand, number: params.number, items: page.items, total: page.total });
     },
   };
 }
