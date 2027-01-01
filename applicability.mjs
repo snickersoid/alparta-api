@@ -49,11 +49,25 @@ export function confidence(row, vehicleChecked) {
   return Math.round(Math.min(1, base + bonus) * 100) / 100;
 }
 
+// Small TTL cache for hot article lookups.
+export function createCache(ttlMs, max = 2000, now = Date.now) {
+  const m = new Map();
+  return {
+    get(k) { const v = m.get(k); if (v && v.t > now()) return v.d; m.delete(k); return undefined; },
+    set(k, d) { if (m.size >= max) m.delete(m.keys().next().value); m.set(k, { d, t: now() + ttlMs }); },
+    size: () => m.size,
+  };
+}
+
 export function createApplicability(deps) {
+  const cache = deps.cache || createCache(deps.cacheTtlMs ?? 600000);
   const table = deps.table || 'cat.fitment_public';
   return {
     async handle(params, query = {}) {
-      let rows = await readFitment(deps.query, table, params.brand, params.number), checked = false;
+      const ck = norm(params.brand) + '|' + norm(params.number);
+      let rows = cache.get(ck);
+      if (!rows) { rows = await readFitment(deps.query, table, params.brand, params.number); cache.set(ck, rows); }
+      let checked = false;
       if (query.vin && deps.resolveVin) { rows = filterByVehicle(rows, await deps.resolveVin(String(query.vin).toUpperCase())); checked = true; }
       rows = rows.map(r => ({ ...r, confidence: confidence(r, checked) })).sort((a, b) => b.confidence - a.confidence);
       return buildResponse({ brand: params.brand, number: params.number, items: rows.map(toFitment), total: rows.length });
