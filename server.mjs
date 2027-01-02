@@ -12,6 +12,7 @@ import pg from 'pg';
 import nodemailer from 'nodemailer';
 import maxmind from 'maxmind';
 import { createWebhook, settlePayment } from './webhook.mjs';
+import { createApplicability } from './applicability.mjs';
 
 const require = createRequire(import.meta.url);
 const __dir = path.dirname(fileURLToPath(import.meta.url));
@@ -154,6 +155,13 @@ H.crosses = async (req) => {
   return { brand, number, total: d.total, crosses: (d.crosses || []).map(c => ({ kind: c.kind, brand: c.brand, number: c.number, name: c.name || null })) };
 };
 H.disabled = f => async () => { feat(f); };
+const appl = createApplicability({ slowMs: Number(ENV.APPLICABILITY_SLOW_MS || 500), query: (t, v) => PC.query(t, v), table: ENV.FITMENT_TABLE || 'cat.fitment_public',
+  resolveVin: async vin => { if (!/^[A-HJ-NPR-Z0-9]{11,17}$/.test(vin)) fail(400, 'bad_vin', 'Invalid VIN'); const d = await cat('/vin/' + vin, { ttl: 3600 }); return d.resolved ? { make: d.resolved.make, model: d.resolved.model, year: d.resolved.year } : null; } });
+H.applicability = async req => {
+  feat('applicability');
+  try { return await appl.handle(req.params, req.query); }
+  catch (e) { if (e.code === '42P01') fail(501, 'feature_disabled', 'Fitment data is not provisioned'); throw e; }  // fitment view missing
+};
 H.brands = async (req) => {
   feat('brands'); const q = String(req.query.q || '').trim(); const lim = Math.min(Number(req.query.limit) || 100, 500), off = Number(req.query.offset) || 0;
   const k = `brands:${q}:${lim}:${off}`; let d = cget(k);
@@ -239,7 +247,7 @@ const V = express.Router();
 V.get('/search', wrap('search', H.search));
 V.get('/parts/:brand/:number', wrap('part', H.part));
 V.get('/parts/:brand/:number/crosses', wrap('crosses', H.crosses));
-V.get('/parts/:brand/:number/applicability', wrap('applicability', H.disabled('applicability')));
+V.get('/parts/:brand/:number/applicability', wrap('applicability', H.applicability));
 V.get('/parts/:brand/:number/offers', wrap('offers', H.disabled('offers'), { unit: 'offers' }));
 V.get('/brands', wrap('brands', H.brands));
 V.get('/vehicles', wrap('vehicles', H.makes));
@@ -369,6 +377,10 @@ app.post('/admin/issue', (req, res) => {
   res.json({ ok: true, user_id: u.id, key: k && k.key });
 });
 app.post('/admin/reload', (req, res) => { if (req.headers['x-admin-token'] !== ENV.ADMIN_TOKEN || req.headers['x-forwarded-for']) return res.status(404).end(); T = YAML.parse(fs.readFileSync(path.join(__dir, 'tariffs.yaml'), 'utf8')); res.json({ ok: true }); });
+app.get('/admin/applicability-stats', (req, res) => {
+  if (req.headers['x-admin-token'] !== ENV.ADMIN_TOKEN || req.headers['x-forwarded-for']) return res.status(404).end();
+  res.json({ ok: true, stats: appl.stats() });
+});
 app.get('/admin/stats', (req, res) => {
   if (req.headers['x-admin-token'] !== ENV.ADMIN_TOKEN || req.headers['x-forwarded-for']) return res.status(404).end();
   res.json({ users: db.prepare('select count(*) n, sum(service) service from users').get(), by_plan: db.prepare('select plan, count(*) n from users group by plan').all(), usage_24h: db.prepare('select endpoint, count(*) n from usage where ts>? group by endpoint').all(now() - 86400e3), paid_rub: db.prepare("select sum(amount_kop)/100 s from payments where status='paid'").get() });
