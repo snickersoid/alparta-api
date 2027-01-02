@@ -28,7 +28,9 @@ const PLAN_ORDER = ['free', 'start', 'pro', 'business'];
 const plan = id => T.plans[id] || T.plans.free;
 
 // ---------- database ----------
-const db = new Database(path.join(__dir, 'data', 'api.db'));
+const DB_FILE = ENV.DB_PATH || path.join(__dir, 'data', 'api.db');
+fs.mkdirSync(path.dirname(DB_FILE), { recursive: true });
+const db = new Database(DB_FILE);
 db.pragma('journal_mode = WAL'); db.pragma('busy_timeout = 5000');
 db.exec(`
 create table if not exists users(id integer primary key, email text unique, country text, geo_country text, currency text default 'RUB', plan text default 'free', plan_until integer, period_start integer, used integer default 0, balance_kop integer default 0, vin_credits integer default 0, service integer default 0, created integer, blocked integer default 0);
